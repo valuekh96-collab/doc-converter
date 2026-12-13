@@ -38,6 +38,7 @@ h1{font-size:26px;margin:0 0 4px;letter-spacing:-.2px;display:flex;align-items:c
 .grow{flex:1;min-width:0}
 .badge{flex:none;width:48px;height:56px;border-radius:10px;color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;letter-spacing:.5px}
 .badge.xl{background:#1d7a46}.badge.wd{background:#2b5cc7}.badge.im{background:#b5530f}
+[hidden]{display:none!important}
 .lbl{font-size:12px;color:var(--mut);display:block}
 .name{width:100%;font:inherit;font-size:17px;font-weight:700;color:var(--ink);background:transparent;border:1px solid transparent;border-bottom:1px dashed var(--bd);padding:4px 6px;border-radius:6px}
 .name:hover{background:var(--soft)}
@@ -629,6 +630,13 @@ fileInput.addEventListener('change', () => { addFiles([...fileInput.files]); fil
 document.addEventListener('drop', e => { drop.classList.remove('over'); if (e.dataTransfer && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
 
 const IMG_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'];
+const NUMERIC = new Set(['margin', 'quality', 'dpi', 'count', 'sizeW', 'sizeH', 'cols', 'rows', 'total', 'gap']);
+// إظهار/إخفاء الخيارات حسب الاختيارات الأخرى (data-show="layout=repeat&mode=size|grid")
+function applyVis(job, root) {
+  (root || job.el).querySelectorAll('[data-show]').forEach(el => {
+    el.hidden = !el.dataset.show.split('&').every(c => { const [k, v] = c.split('='); return v.split('|').includes(String(job.opts[k])); });
+  });
+}
 function addFiles(files) {
   const imgs = [];
   for (const f of files) {
@@ -647,7 +655,7 @@ function createImageJob(files) {
     id: ++seq, files, ext: 'img', kind: 'image',
     file: { name: n === 1 ? files[0].name : n + ' صور', size: files.reduce((a, f) => a + f.size, 0) },
     name: n === 1 ? files[0].name.replace(/\.[^.]+$/, '') : 'صور',
-    opts: { fit: 'a4', orient: 'auto', margin: 10, dpi: 220 },
+    opts: { layout: 'single', fit: 'a4', orient: 'auto', margin: 10, dpi: 220, paper: 'a4', mode: 'count', count: 6, sizeW: 5, sizeH: 5, cols: 2, rows: 3, total: 0, gap: 2, marks: 'none', cover: 'contain', rotate: true, gray: false },
     pdf: null, pngs: [], urls: [], timer: null, removed: false
   };
   job.el = renderCard(job);
@@ -712,20 +720,40 @@ function renderCard(job) {
 
   if (job.kind === 'image') {
     $('.grid', el).innerHTML = `
-    <label>حجم الصفحة<select data-o="fit"><option value="a4" selected>A4</option><option value="fit">بحجم الصورة تماماً</option></select></label>
-    <label>اتجاه الصفحة<select data-o="orient"><option value="auto" selected>تلقائي (حسب الصورة)</option><option value="portrait">طولي</option><option value="landscape">عرضي</option></select></label>
-    <label>الهوامش<select data-o="margin"><option value="0">بلا هوامش</option><option value="10" selected>ضيقة (1 سم)</option><option value="15">عادية (1.5 سم)</option><option value="20">واسعة (2 سم)</option></select></label>
-    <label>الجودة<select data-o="dpi"><option value="150">عادية (أخف)</option><option value="220" selected>عالية</option><option value="300">فائقة (أثقل)</option></select></label>
-    <div class="note">كل صورة تأخذ صفحة، بالترتيب الذي اخترته. تُحفظ الصور بدقتها دون تشويه.</div>`;
+    <label class="wide">طريقة الإخراج<select data-o="layout"><option value="single" selected>كل صورة في صفحة</option><option value="repeat">تكرار الصورة في الصفحة (للطباعة)</option></select></label>
+    <label data-show="layout=single">حجم الصفحة<select data-o="fit"><option value="a4" selected>A4</option><option value="fit">بحجم الصورة تماماً</option></select></label>
+    <label data-show="layout=repeat">الورق<select data-o="paper"><option value="a4" selected>A4</option><option value="a5">A5</option><option value="a3">A3</option><option value="letter">Letter</option><option value="p4x6">ورق صور 10×15 سم</option><option value="p5x7">ورق صور 13×18 سم</option></select></label>
+    <label>اتجاه الصفحة<select data-o="orient"><option value="auto" selected>تلقائي (الأنسب)</option><option value="portrait">طولي</option><option value="landscape">عرضي</option></select></label>
+    <label>الهوامش<select data-o="margin"><option value="0">بلا هوامش</option><option value="5">5 مم (حدّ الطابعة)</option><option value="10" selected>ضيقة (1 سم)</option><option value="15">عادية (1.5 سم)</option><option value="20">واسعة (2 سم)</option></select></label>
+    <label>الجودة<select data-o="dpi"><option value="150">عادية (أخف)</option><option value="220" selected>عالية</option><option value="300">فائقة (للطباعة)</option></select></label>
+    <label data-show="layout=repeat">طريقة الترتيب<select data-o="mode"><option value="count" selected>عدد النسخ في الصفحة</option><option value="size">حجم النسخة (سم)</option><option value="grid">شبكة (أعمدة × صفوف)</option></select></label>
+    <label data-show="layout=repeat&mode=count">عدد النسخ في الصفحة<input type="number" data-o="count" min="1" max="200"></label>
+    <label data-show="layout=repeat&mode=size">عرض النسخة (سم)<input type="number" data-o="sizeW" min="0.5" step="0.1"></label>
+    <label data-show="layout=repeat&mode=size">ارتفاع النسخة (سم)<input type="number" data-o="sizeH" min="0.5" step="0.1"></label>
+    <label data-show="layout=repeat&mode=grid">عدد الأعمدة<input type="number" data-o="cols" min="1" max="20"></label>
+    <label data-show="layout=repeat&mode=grid">عدد الصفوف<input type="number" data-o="rows" min="1" max="20"></label>
+    <label data-show="layout=repeat">إجمالي النسخ المطلوبة<input type="number" data-o="total" min="0" placeholder="فارغ = صفحة واحدة ممتلئة"></label>
+    <label data-show="layout=repeat">المسافة بين النسخ<select data-o="gap"><option value="0">بدون</option><option value="2" selected>2 مم</option><option value="4">4 مم</option><option value="6">6 مم</option><option value="10">10 مم</option></select></label>
+    <label data-show="layout=repeat">علامات القص<select data-o="marks"><option value="none" selected>بدون</option><option value="outline">إطار رفيع حول كل نسخة</option><option value="ticks">علامات قص على حواف الورقة</option></select></label>
+    <label data-show="layout=repeat&mode=size|grid">ملاءمة الصورة داخل الإطار<select data-o="cover"><option value="contain" selected>كاملة (قد يبقى فراغ)</option><option value="cover">ملء الإطار (قص الأطراف)</option></select></label>
+    <label class="chk" data-show="layout=repeat"><input type="checkbox" data-o="rotate" checked> السماح بتدوير الصورة لإدخال نسخ أكثر</label>
+    <label class="chk" data-show="layout=repeat"><input type="checkbox" data-o="gray"> أبيض وأسود (يوفّر الحبر)</label>
+    <div class="note" data-show="layout=single">كل صورة تأخذ صفحة، بالترتيب الذي اخترته. تُحفظ الصور بدقتها دون تشويه.</div>
+    <div class="note" data-show="layout=repeat">الصورة تُضمَّن في الـ PDF مرة واحدة وتُكرَّر داخله، فيبقى الملف صغيراً والتحويل سريعاً. عند الطباعة اختر «الحجم الفعلي / 100%» وليس «ملاءمة الصفحة» حتى تبقى المقاسات صحيحة.</div>`;
     el.querySelectorAll('.grp')[1].style.display = 'none';
     $('.opts', el).open = true;
   }
   // خيارات
   el.querySelectorAll('[data-o]').forEach(inp => {
     const k = inp.dataset.o;
-    if (inp.type !== 'checkbox') inp.value = String(job.opts[k]);
+    if (inp.type !== 'checkbox') inp.value = (k === 'total' && !job.opts[k]) ? '' : String(job.opts[k]);
     inp.addEventListener('change', () => {
-      job.opts[k] = inp.type === 'checkbox' ? inp.checked : (k === 'margin' || k === 'quality' || k === 'dpi') ? Number(inp.value) : inp.value;
+      job.opts[k] = inp.type === 'checkbox' ? inp.checked : NUMERIC.has(k) ? Number(inp.value) : inp.value;
+      if (k === 'layout' && job.opts.layout === 'repeat' && !job._rp) {
+        job._rp = true; job.opts.dpi = 300; job.opts.margin = 5;
+        ['dpi', 'margin'].forEach(x => { const s = job.el.querySelector(`[data-o="${x}"]`); if (s) s.value = String(job.opts[x]); });
+      }
+      applyVis(job);
       schedule(job, 350);
     });
   });
@@ -735,6 +763,7 @@ function renderCard(job) {
   $('.x', el).addEventListener('click', () => { job.removed = true; freeUrls(job); el.remove(); });
   // أزرار
   el.querySelectorAll('[data-a]').forEach(btn => btn.addEventListener('click', () => action(job, btn.dataset.a)));
+  applyVis(job, el);
   return el;
 }
 
@@ -829,7 +858,7 @@ function showResult(job) {
   $('.pdfmeta', job.el).textContent = `${job.pngs.length} صفحة · ${fmtSize(job.pdf.size)}`;
   const total = job.pngs.reduce((a, b) => a + b.size, 0);
   $('.imgmeta', job.el).textContent = `${job.pngs.length} صورة · ${fmtSize(total)}`;
-  setStatus(job, `تم — ${job.pngs.length} صفحة جاهزة`, { ok: true, pct: 100 });
+  setStatus(job, `تم — ${job.pngs.length} صفحة جاهزة` + (job.info ? ' · ' + job.info : ''), { ok: true, pct: 100 });
   setButtons(job, true);
 }
 
@@ -908,6 +937,8 @@ async function action(job, a) {
 async function imagesToPdf(job) {
   const { jsPDF } = window.jspdf;
   const o = job.opts; let pdf = null; const prev = [];
+  job.info = '';
+  if (o.layout === 'repeat') return imagesRepeatToPdf(job);
   for (let i = 0; i < job.files.length; i++) {
     if (job.removed) throw new Error('أُلغي');
     setStatus(job, `جاري معالجة الصورة ${i + 1} من ${job.files.length}`, { pct: 5 + 90 * i / job.files.length });
@@ -943,6 +974,145 @@ async function imagesToPdf(job) {
     if (bmp.close) bmp.close();
     c.width = c.height = 0;
     await sleep(0);
+  }
+  return { pdf: pdf.output('blob'), pngs: prev };
+}
+
+/* ======================= تكرار الصورة للطباعة ======================= */
+const PAPERS = { a4: [210, 297], a3: [297, 420], a5: [148, 210], letter: [215.9, 279.4], p4x6: [101.6, 152.4], p5x7: [127, 177.8] };
+
+function planLayout(iw, ih, o) {
+  const base = PAPERS[o.paper] || PAPERS.a4;
+  const m = Math.max(o.margin, o.marks === 'ticks' ? 6 : 0), g = o.gap;
+  const oris = o.orient === 'auto' ? ['p', 'l'] : [o.orient === 'landscape' ? 'l' : 'p'];
+  let best = null;
+  for (const ori of oris) {
+    const pw = ori === 'l' ? base[1] : base[0], ph = ori === 'l' ? base[0] : base[1];
+    const aw = pw - 2 * m, ah = ph - 2 * m;
+    if (aw <= 0 || ah <= 0) continue;
+    for (const rot of (o.rotate ? [false, true] : [false])) {
+      const ew = rot ? ih : iw, eh = rot ? iw : ih;
+      let c = null;
+      if (o.mode === 'count') {
+        const N = Math.max(1, Math.min(200, Math.floor(o.count) || 1));
+        for (let cc = 1; cc <= N; cc++) {
+          const rr = Math.ceil(N / cc);
+          const cw = (aw - (cc - 1) * g) / cc, ch = (ah - (rr - 1) * g) / rr;
+          if (cw <= 0 || ch <= 0) continue;
+          const s = Math.min(cw / ew, ch / eh);
+          if (!c || s > c.s + 1e-9) c = { c: cc, r: rr, s, per: N, cellW: ew * s, cellH: eh * s };
+        }
+      } else if (o.mode === 'grid') {
+        const cc = Math.max(1, Math.floor(o.cols) || 1), rr = Math.max(1, Math.floor(o.rows) || 1);
+        const cw = (aw - (cc - 1) * g) / cc, ch = (ah - (rr - 1) * g) / rr;
+        if (cw > 0 && ch > 0) c = { c: cc, r: rr, s: Math.min(cw / ew, ch / eh), per: cc * rr, cellW: cw, cellH: ch };
+      } else {
+        let cw = (o.sizeW || 5) * 10, ch = (o.sizeH || 5) * 10;
+        if (rot) [cw, ch] = [ch, cw];
+        const cc = Math.floor((aw + g) / (cw + g)), rr = Math.floor((ah + g) / (ch + g));
+        if (cc >= 1 && rr >= 1) c = { c: cc, r: rr, s: 0, per: cc * rr, cellW: cw, cellH: ch };
+      }
+      if (!c) continue;
+      const score = o.mode === 'size' ? c.per : c.s;
+      if (!best || score > best.score * 1.001) best = { ...c, score, ori, pw, ph, rot, ew, eh, m, g };
+    }
+  }
+  if (!best) throw new Error('الحجم المطلوب أكبر من الورقة — صغّر الحجم أو الهوامش');
+  const cover = o.cover === 'cover' && o.mode !== 'count';
+  const s2 = cover ? Math.max(best.cellW / best.ew, best.cellH / best.eh) : Math.min(best.cellW / best.ew, best.cellH / best.eh);
+  best.s2 = s2; best.cover = cover;
+  best.tw = cover ? best.cellW : best.ew * s2;
+  best.th = cover ? best.cellH : best.eh * s2;
+  const gw = best.c * best.cellW + (best.c - 1) * g, gh = best.r * best.cellH + (best.r - 1) * g;
+  best.x0 = (best.pw - gw) / 2; best.y0 = (best.ph - gh) / 2;
+  return best;
+}
+
+function renderTile(bmp, L, o) {
+  const ppm = Math.min(o.dpi / 25.4, 1 / L.s2);
+  const W = Math.max(1, Math.round(L.tw * ppm)), H = Math.max(1, Math.round(L.th * ppm));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.imageSmoothingQuality = 'high';
+  g.save(); g.translate(W / 2, H / 2); if (L.rot) g.rotate(Math.PI / 2);
+  const k = L.s2 * ppm;
+  g.drawImage(bmp, -bmp.width * k / 2, -bmp.height * k / 2, bmp.width * k, bmp.height * k);
+  g.restore();
+  if (o.gray) {
+    const d = g.getImageData(0, 0, W, H), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const y = (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114) | 0; a[i] = a[i + 1] = a[i + 2] = y; }
+    g.putImageData(d, 0, 0);
+  }
+  return c;
+}
+
+// خطوط علامات القص: [x1,y1,x2,y2] بالمليمتر
+function markSegs(L, rects, n, kind) {
+  const segs = [];
+  if (kind === 'outline') {
+    rects.forEach(r => { const x2 = r.x + L.cellW, y2 = r.y + L.cellH; segs.push([r.x, r.y, x2, r.y], [x2, r.y, x2, y2], [x2, y2, r.x, y2], [r.x, y2, r.x, r.y]); });
+    return { segs, gray: 140, w: 0.15 };
+  }
+  if (kind === 'ticks') {
+    const cols = Math.min(L.c, n), rows = Math.ceil(n / L.c);
+    const gw = cols * L.cellW + (cols - 1) * L.g, gh = rows * L.cellH + (rows - 1) * L.g;
+    for (let c = 0; c < cols; c++) {
+      const x = L.x0 + c * (L.cellW + L.g);
+      [x, x + L.cellW].forEach(xx => { segs.push([xx, L.y0 - 1, xx, L.y0 - 4], [xx, L.y0 + gh + 1, xx, L.y0 + gh + 4]); });
+    }
+    for (let r = 0; r < rows; r++) {
+      const y = L.y0 + r * (L.cellH + L.g);
+      [y, y + L.cellH].forEach(yy => { segs.push([L.x0 - 1, yy, L.x0 - 4, yy], [L.x0 + gw + 1, yy, L.x0 + gw + 4, yy]); });
+    }
+    return { segs, gray: 0, w: 0.2 };
+  }
+  return { segs: [], gray: 0, w: 0.2 };
+}
+
+async function previewPage(L, tile, rects, marks) {
+  const k = 3, c = document.createElement('canvas');
+  c.width = Math.round(L.pw * k); c.height = Math.round(L.ph * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
+  rects.forEach(r => g.drawImage(tile, (r.x + (L.cellW - L.tw) / 2) * k, (r.y + (L.cellH - L.th) / 2) * k, L.tw * k, L.th * k));
+  if (marks.segs.length) {
+    g.strokeStyle = `rgb(${marks.gray},${marks.gray},${marks.gray})`; g.lineWidth = Math.max(1, marks.w * k);
+    g.beginPath(); marks.segs.forEach(s => { g.moveTo(s[0] * k, s[1] * k); g.lineTo(s[2] * k, s[3] * k); }); g.stroke();
+  }
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+async function imagesRepeatToPdf(job) {
+  const { jsPDF } = window.jspdf;
+  const o = job.opts; let pdf = null; const prev = [];
+  for (let i = 0; i < job.files.length; i++) {
+    if (job.removed) throw new Error('أُلغي');
+    setStatus(job, `جاري تجهيز الصورة ${i + 1} من ${job.files.length}`, { pct: 5 + 90 * i / job.files.length });
+    let bmp;
+    try { bmp = await createImageBitmap(job.files[i]); }
+    catch (e) { throw new Error('تعذّر قراءة الصورة «' + job.files[i].name + '»'); }
+    const L = planLayout(bmp.width, bmp.height, o);
+    const per = L.per, total = o.total > 0 ? Math.floor(o.total) : per;
+    const pages = Math.ceil(total / per);
+    if (pages > 300) throw new Error('عدد الصفحات كبير جداً (أكثر من 300)');
+    const tile = renderTile(bmp, L, o);
+    if (bmp.close) bmp.close();
+    const jpg = tile.toDataURL('image/jpeg', 0.92);
+    const alias = 'tile' + i, ori = L.pw > L.ph ? 'l' : 'p';
+    for (let p = 0; p < pages; p++) {
+      const n = Math.min(per, total - p * per);
+      if (!pdf) pdf = new jsPDF({ orientation: ori, unit: 'mm', format: [L.pw, L.ph], compress: true });
+      else pdf.addPage([L.pw, L.ph], ori);
+      const rects = [];
+      for (let k = 0; k < n; k++) rects.push({ x: L.x0 + (k % L.c) * (L.cellW + L.g), y: L.y0 + Math.floor(k / L.c) * (L.cellH + L.g) });
+      rects.forEach(r => pdf.addImage(jpg, 'JPEG', r.x + (L.cellW - L.tw) / 2, r.y + (L.cellH - L.th) / 2, L.tw, L.th, alias, 'FAST'));
+      const marks = markSegs(L, rects, n, o.marks);
+      if (marks.segs.length) { pdf.setDrawColor(marks.gray); pdf.setLineWidth(marks.w); marks.segs.forEach(s => pdf.line(s[0], s[1], s[2], s[3])); }
+      prev.push(await previewPage(L, tile, rects, marks));
+      await sleep(0);
+    }
+    if (i === 0) job.info = `${per} ${per > 10 || per === 1 ? 'نسخة' : 'نسخ'} في الصفحة · قياس النسخة ${(L.tw / 10).toFixed(1)}×${(L.th / 10).toFixed(1)} سم · ورق ${L.ori === 'l' ? 'عرضي' : 'طولي'}`;
+    tile.width = tile.height = 0;
   }
   return { pdf: pdf.output('blob'), pngs: prev };
 }
